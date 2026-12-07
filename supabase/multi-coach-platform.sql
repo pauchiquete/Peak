@@ -83,7 +83,7 @@ begin
   update public.profiles
   set
     coach_slug = coalesce(coach_slug, 'sebastian-gonzalez'),
-    whatsapp_phone = coalesce(nullif(regexp_replace(whatsapp_phone, '[^0-9]', '', 'g'), ''), '525548792525')
+    whatsapp_phone = coalesce(nullif(regexp_replace(whatsapp_phone, '[^0-9]', '', 'g'), ''), '525579222029')
   where id = head_coach_id;
 
   -- Sólo las filas previas a esta migración tienen owner nulo. Se convierten

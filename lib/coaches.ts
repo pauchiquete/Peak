@@ -46,8 +46,8 @@ export const coaches: Coach[] = [
     ],
     certifications: ["IFBB PRO", "ISSA", "Calisthenics Kings", "SEP"],
     contact: {
-      phoneDisplay: "+52 55 4879 2525",
-      whatsapp: "525548792525",
+      phoneDisplay: "+52 55 7922 2029",
+      whatsapp: "525579222029",
       email: "sebgnzlzram@gmail.com",
       instagram: "@sebglezcoach",
       instagramUrl: "https://instagram.com/sebglezcoach",

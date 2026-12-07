@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { headCoach } from "./coaches";
 
 export const HEAD_COACH_EMAIL = "sebgnzlzram@gmail.com";
 
@@ -95,7 +96,7 @@ export async function loadCoachAccess(
           coach_slug:
             email === HEAD_COACH_EMAIL ? "sebastian-gonzalez" : null,
           whatsapp_phone:
-            email === HEAD_COACH_EMAIL ? "525548792525" : null,
+            email === HEAD_COACH_EMAIL ? headCoach.contact.whatsapp : null,
         } as CoachAccessProfile)
       : null,
     setupRequired: true,
