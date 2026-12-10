@@ -1,5 +1,9 @@
 # Historial de cambios
 
+## 0.3.3 — 2026-12-10
+
+- Fátima vuelve a contar con un campo de video opcional al crear o editar ejercicios en su biblioteca de Pilates.
+
 ## 0.3.2 — 2026-12-10
 
 - Paleta rosa suave en el panel de Fátima y en las cuentas de sus clientes.
