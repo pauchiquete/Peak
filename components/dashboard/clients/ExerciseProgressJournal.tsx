@@ -163,7 +163,7 @@ export default function ExerciseProgressJournal({
   onEntryAdded,
   onEntryDeleted,
 }: ExerciseProgressJournalProps) {
-  const [supabase] = useState(() => createClient());
+  const [supabase] = useState(() => (readOnly ? null : createClient()));
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -204,6 +204,8 @@ export default function ExerciseProgressJournal({
     event.preventDefault();
 
     if (readOnly) return;
+
+    if (!supabase) return;
 
     if (!storageReady) {
       setMessage(
@@ -313,6 +315,8 @@ export default function ExerciseProgressJournal({
 
   async function handleDelete(entry: ExerciseProgressEntry) {
     if (readOnly) return;
+
+    if (!supabase) return;
 
     const confirmed = window.confirm(
       `¿Eliminar el registro de ${formatProgressWeight(entry)} del ${formatProgressDate(

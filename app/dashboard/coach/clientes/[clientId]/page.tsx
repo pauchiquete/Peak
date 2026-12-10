@@ -14,6 +14,7 @@ import {
 } from "@/lib/workout-calendar";
 import { loadEffectiveExercises } from "@/lib/coach-exercises";
 import { loadCoachAccess } from "@/lib/coach-access";
+import { getAssignedCoachSlug, isPilatesCoachSlug } from "@/lib/pilates";
 
 type Exercise = {
   id: string;
@@ -30,6 +31,7 @@ type WorkoutExerciseFromDb = {
   position: number;
   sets: string | null;
   reps: string | null;
+  exercise_duration?: string | null;
   weight: string | null;
   rest: string | null;
   rir: string | null;
@@ -89,6 +91,9 @@ export default async function ClientRoutinePage({ params }: PageProps) {
   }
 
   const clientCoachId = client.coach_id;
+  const isPilates = isPilatesCoachSlug(
+    await getAssignedCoachSlug(supabase, clientCoachId)
+  );
 
   const { data: workoutDays } = await supabase
     .from("workout_days")
@@ -368,6 +373,7 @@ export default async function ClientRoutinePage({ params }: PageProps) {
           workoutCalendarReady={workoutCalendarReady}
           todayInMexico={todayInMexico}
           readOnly={supervisionReadOnly}
+          isPilates={isPilates}
         />
       </section>
     </main>

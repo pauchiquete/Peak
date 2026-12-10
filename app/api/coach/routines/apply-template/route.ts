@@ -1,6 +1,27 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
+type TemplateExerciseRow = {
+  exercise_id: string;
+  position: number;
+  sets: string | null;
+  reps: string | null;
+  exercise_duration?: string | null;
+  weight: string | null;
+  rest: string | null;
+  rir: string | null;
+  notes: string | null;
+  series_group_id: string | null;
+};
+
+function isMissingDurationColumn(error: { code?: string; message: string } | null) {
+  return Boolean(
+    error &&
+      (error.code === "42703" || error.code === "PGRST204") &&
+      error.message.includes("exercise_duration")
+  );
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -71,14 +92,31 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: templateExercises, error: templateExercisesError } =
-      await supabase
+    const exercisesWithDurationResult = await supabase
+      .from("routine_template_exercises")
+      .select(
+        "exercise_id, position, sets, reps, exercise_duration, weight, rest, rir, notes, series_group_id"
+      )
+      .eq("template_id", templateId)
+      .order("position", { ascending: true });
+
+    let templateExercises = (exercisesWithDurationResult.data ??
+      []) as TemplateExerciseRow[];
+    let templateExercisesError = exercisesWithDurationResult.error;
+
+    if (isMissingDurationColumn(templateExercisesError)) {
+      const legacyExercisesResult = await supabase
         .from("routine_template_exercises")
         .select(
           "exercise_id, position, sets, reps, weight, rest, rir, notes, series_group_id"
         )
         .eq("template_id", templateId)
         .order("position", { ascending: true });
+
+      templateExercises = (legacyExercisesResult.data ??
+        []) as TemplateExerciseRow[];
+      templateExercisesError = legacyExercisesResult.error;
+    }
 
     if (templateExercisesError) {
       return NextResponse.json(
@@ -119,6 +157,9 @@ export async function POST(request: Request) {
         position: item.position,
         sets: item.sets,
         reps: item.reps,
+        ...(item.exercise_duration
+          ? { exercise_duration: item.exercise_duration }
+          : {}),
         weight: item.weight,
         rest: item.rest,
         rir: item.rir,

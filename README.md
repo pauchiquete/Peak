@@ -26,7 +26,8 @@ Ejecuta las actualizaciones desde el SQL Editor de Supabase antes de usar cada f
 4. [`supabase/progress-weight-units.sql`](supabase/progress-weight-units.sql) permite registrar cada carga en kilogramos o libras y conserva la unidad elegida. Ejecuta este archivo si la bitácora ya estaba instalada.
 5. [`supabase/workout-day-completions.sql`](supabase/workout-day-completions.sql) activa las palomitas por rutina y el calendario mensual de entrenamientos realizados o pendientes.
 6. [`supabase/persistent-workout-calendar.sql`](supabase/persistent-workout-calendar.sql) respalda los puntos existentes y conserva el historial aunque el entrenador edite, reemplace o elimine rutinas. Ejecútalo después del archivo anterior.
-7. [`supabase/multi-coach-platform.sql`](supabase/multi-coach-platform.sql) activa cuentas privadas por entrenador, biblioteca base con personalizaciones privadas, WhatsApp por coach y la supervisión del Head Coach. Conserva los clientes, rutinas, bitácoras y calendarios actuales. Ejecútalo al final.
+7. [`supabase/multi-coach-platform.sql`](supabase/multi-coach-platform.sql) activa cuentas privadas por entrenador, biblioteca base con personalizaciones privadas, WhatsApp por coach y la supervisión del Head Coach. Conserva los clientes, rutinas, bitácoras y calendarios actuales.
+8. [`supabase/pilates-exercise-duration.sql`](supabase/pilates-exercise-duration.sql) habilita la duración opcional de cada ejercicio en rutinas y plantillas de Pilates. Esta actualización conserva las repeticiones, los descansos y todos los registros existentes.
 
 ## Cuentas de demostración
 
@@ -67,6 +68,8 @@ Con la migración multi-entrenador activa, envía los datos públicos por `stdin
 El script se niega a convertir cuentas cliente, demo o Head Coach. Una cuenta cliente sólo puede convertirse con `allow_client_conversion: true` y únicamente cuando no tiene registros de cliente vinculados; para entregar una contraseña nueva se requiere además `reset_password: true`. Si crea o restablece un acceso, también verifica el inicio de sesión y las políticas privadas antes de terminar. Comparte la contraseña temporal por un medio seguro; el entrenador puede reemplazarla desde **Dashboard Coach → Configuración**.
 
 Desde ese momento verá la biblioteca base de Sebastián. Todo ejercicio nuevo será privado y cualquier edición a un ejercicio base se guardará como una personalización que sólo verán ese coach y sus clientes.
+
+Si la persona ya tiene un login como cliente, usa un correo distinto para su cuenta de coach y ejecuta `npm run coach:create -- --create-only` con los datos por `stdin`. Esta opción rechaza un correo que ya tiene cuenta.
 
 La migración sólo concede el rol de Head Coach al perfil `coach` cuyo correo sea exactamente `sebgnzlzram@gmail.com`. Si ese perfil no existe, se detiene sin asignar acceso global a otra persona.
 

@@ -25,6 +25,7 @@ type TemplateExercise = {
   position: number;
   sets: string | null;
   reps: string | null;
+  exercise_duration?: string | null;
   weight: string | null;
   rest: string | null;
   rir: string | null;
@@ -48,6 +49,7 @@ type TemplateManagerProps = {
   initialTemplates: RoutineTemplate[];
   exercises: Exercise[];
   seriesSetupRequired?: boolean;
+  isPilates?: boolean;
 };
 
 const levels = ["Principiante", "Intermedio", "Avanzado", "Todos"];
@@ -56,6 +58,7 @@ export default function TemplateManager({
   initialTemplates,
   exercises,
   seriesSetupRequired = false,
+  isPilates = false,
 }: TemplateManagerProps) {
   const supabase = createClient();
 
@@ -65,6 +68,9 @@ export default function TemplateManager({
   const [editingTemplateId, setEditingTemplateId] = useState<string | null>(
     null
   );
+  const [editingDurationExerciseId, setEditingDurationExerciseId] = useState<
+    string | null
+  >(null);
   const [openExerciseFormTemplateId, setOpenExerciseFormTemplateId] = useState<
     string | null
   >(null);
@@ -241,6 +247,9 @@ export default function TemplateManager({
     const exerciseId = String(form.get("exercise_id") ?? "");
     const sets = String(form.get("sets") ?? "").trim();
     const reps = String(form.get("reps") ?? "").trim();
+    const exerciseDuration = String(
+      form.get("exercise_duration") ?? ""
+    ).trim();
     const weight = String(form.get("weight") ?? "").trim();
     const rest = String(form.get("rest") ?? "").trim();
     const rir = String(form.get("rir") ?? "").trim();
@@ -269,24 +278,46 @@ export default function TemplateManager({
     setLoading(true);
     setMessage("");
 
-    const { data, error } = await supabase
-      .from("routine_template_exercises")
-      .insert({
-        template_id: templateId,
-        exercise_id: exerciseId,
-        position: nextPosition,
-        sets: sets || null,
-        reps: reps || null,
-        weight: weight || null,
-        rest: rest || null,
-        rir: rir || null,
-        notes: notes || null,
-      })
-      .select("*")
-      .single();
+    const insertData = {
+      template_id: templateId,
+      exercise_id: exerciseId,
+      position: nextPosition,
+      sets: sets || null,
+      reps: reps || null,
+      weight: weight || null,
+      rest: rest || null,
+      notes: notes || null,
+    };
+
+    const insertResult = isPilates
+      ? await supabase
+          .from("routine_template_exercises")
+          .insert({
+            ...insertData,
+            exercise_duration: exerciseDuration || null,
+            rir: rir || null,
+          })
+          .select("*")
+          .single()
+      : await supabase
+          .from("routine_template_exercises")
+          .insert({ ...insertData, rir: rir || null })
+          .select("*")
+          .single();
+    const { data, error } = insertResult;
 
     if (error) {
-      setMessage(error.message);
+      const missingDurationColumn =
+        isPilates &&
+        (error.code === "42703" ||
+          error.code === "PGRST204" ||
+          error.message.includes("exercise_duration"));
+
+      setMessage(
+        missingDurationColumn
+          ? "Falta activar la duración de ejercicios en Supabase. Ejecuta supabase/pilates-exercise-duration.sql y vuelve a intentarlo."
+          : error.message
+      );
       setLoading(false);
       return;
     }
@@ -294,6 +325,12 @@ export default function TemplateManager({
     const newItemData = data as Omit<TemplateExercise, "exercise">;
     const newItem: TemplateExercise = {
       ...newItemData,
+      ...(Object.prototype.hasOwnProperty.call(
+        newItemData,
+        "exercise_duration"
+      )
+        ? { exercise_duration: newItemData.exercise_duration ?? null }
+        : {}),
       series_group_id: newItemData.series_group_id ?? null,
       exercise: selectedExercise,
     };
@@ -398,6 +435,9 @@ export default function TemplateManager({
       position: exercise.position,
       sets: exercise.sets,
       reps: exercise.reps,
+      ...(exercise.exercise_duration !== undefined
+        ? { exercise_duration: exercise.exercise_duration }
+        : {}),
       weight: exercise.weight,
       rest: exercise.rest,
       rir: exercise.rir,
@@ -614,6 +654,99 @@ export default function TemplateManager({
       remainingExerciseToUngroup
         ? "Ejercicio eliminado y serie desagrupada correctamente."
         : "Ejercicio eliminado de la plantilla."
+    );
+    setLoading(false);
+  }
+
+  async function handleUpdateExerciseDuration(
+    event: FormEvent<HTMLFormElement>,
+    templateId: string,
+    exerciseId: string
+  ) {
+    event.preventDefault();
+    if (!isPilates || loading || loadingSeries) return;
+
+    const currentTemplate = templates.find(
+      (template) => template.id === templateId
+    );
+    const currentExercise = currentTemplate?.template_exercises.find(
+      (exercise) => exercise.id === exerciseId
+    );
+
+    if (!currentTemplate || !currentExercise) {
+      setMessage("No se encontró el ejercicio en esta plantilla.");
+      return;
+    }
+
+    const form = new FormData(event.currentTarget);
+    const exerciseDuration = String(
+      form.get("exercise_duration") ?? ""
+    ).trim();
+
+    if (exerciseDuration.length > 50) {
+      setMessage("La duración no puede superar 50 caracteres.");
+      return;
+    }
+
+    setLoading(true);
+    setMessage("");
+
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user || currentTemplate.coach_id !== user.id) {
+      setMessage("No tienes permiso para editar esta plantilla.");
+      setLoading(false);
+      return;
+    }
+
+    const { data, error } = await supabase
+      .from("routine_template_exercises")
+      .update({ exercise_duration: exerciseDuration || null })
+      .eq("id", exerciseId)
+      .eq("template_id", templateId)
+      .select("id, exercise_duration")
+      .single();
+
+    if (error) {
+      const missingDurationColumn =
+        error.code === "42703" ||
+        error.code === "PGRST204" ||
+        error.message.includes("exercise_duration");
+
+      setMessage(
+        missingDurationColumn
+          ? "Falta activar la duración de ejercicios en Supabase. Ejecuta supabase/pilates-exercise-duration.sql y vuelve a intentarlo."
+          : "No se pudo actualizar la duración del ejercicio."
+      );
+      setLoading(false);
+      return;
+    }
+
+    setTemplates((current) =>
+      current.map((template) =>
+        template.id === templateId
+          ? {
+              ...template,
+              template_exercises: template.template_exercises.map(
+                (exercise) =>
+                  exercise.id === exerciseId
+                    ? {
+                        ...exercise,
+                        exercise_duration: data.exercise_duration ?? null,
+                      }
+                    : exercise
+              ),
+            }
+          : template
+      )
+    );
+    setEditingDurationExerciseId(null);
+    setMessage(
+      exerciseDuration
+        ? "Duración del ejercicio actualizada."
+        : "Duración del ejercicio eliminada."
     );
     setLoading(false);
   }
@@ -910,9 +1043,43 @@ export default function TemplateManager({
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   <input name="sets" placeholder="Series" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm outline-none" />
                   <input name="reps" placeholder="Reps" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm outline-none" />
-                  <input name="weight" placeholder="Peso (kg o lb)" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm outline-none" />
-                  <input name="rest" placeholder="Descanso" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm outline-none" />
-                  <input name="rir" placeholder="RIR" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm outline-none" />
+                  {isPilates && (
+                    <label className="grid gap-2 text-sm font-bold text-[var(--muted)]">
+                      Duración del ejercicio
+                      <input
+                        name="exercise_duration"
+                        maxLength={50}
+                        placeholder="Ej. 30 s"
+                        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)] outline-none"
+                      />
+                    </label>
+                  )}
+                  <input
+                    name="weight"
+                    placeholder={
+                      isPilates
+                        ? "Carga / resistencia (opcional)"
+                        : "Peso (kg o lb)"
+                    }
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm outline-none"
+                  />
+                  {isPilates ? (
+                    <label className="grid gap-2 text-sm font-bold text-[var(--muted)]">
+                      Descanso entre series
+                      <input
+                        name="rest"
+                        placeholder="Ej. 20 s"
+                        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)] outline-none"
+                      />
+                    </label>
+                  ) : (
+                    <input name="rest" placeholder="Descanso" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm outline-none" />
+                  )}
+                  <input
+                    name="rir"
+                    placeholder={isPilates ? "RIR (opcional)" : "RIR"}
+                    className={`rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm outline-none ${isPilates ? "opacity-70" : ""}`}
+                  />
                 </div>
 
                 <textarea
@@ -1053,14 +1220,22 @@ export default function TemplateManager({
                           </span>
                         )}
 
+                        {item.exercise_duration && (
+                          <span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-black text-[var(--muted)]">
+                            Duración del ejercicio: {item.exercise_duration}
+                          </span>
+                        )}
+
                         {item.rest && (
                           <span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-black text-[var(--muted)]">
-                            {item.rest} descanso
+                            {isPilates
+                              ? `Descanso entre series: ${item.rest}`
+                              : `${item.rest} descanso`}
                           </span>
                         )}
 
                         {item.rir && (
-                          <span className="rounded-full border border-[var(--border)] px-3 py-1 text-xs font-black text-[var(--muted)]">
+                          <span className={`rounded-full border border-[var(--border)] px-3 py-1 text-xs font-black text-[var(--muted)] ${isPilates ? "opacity-70" : ""}`}>
                             RIR {item.rir}
                           </span>
                         )}
@@ -1073,21 +1248,84 @@ export default function TemplateManager({
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleDeleteTemplateExercise(
+                    <div className="flex flex-col gap-2 sm:flex-row lg:flex-col">
+                      {isPilates && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingDurationExerciseId((current) =>
+                              current === item.id ? null : item.id
+                            )
+                          }
+                          disabled={loading || loadingSeries || selectingSeries}
+                          aria-expanded={editingDurationExerciseId === item.id}
+                          className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-[var(--text)] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          {editingDurationExerciseId === item.id
+                            ? "Cerrar duración"
+                            : "Editar duración"}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDeleteTemplateExercise(
+                            template.id,
+                            item.id,
+                            item.exercise?.name || "este ejercicio"
+                          )
+                        }
+                        disabled={loading || loadingSeries}
+                        className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  </div>
+
+                  {isPilates && editingDurationExerciseId === item.id && (
+                    <form
+                      onSubmit={(event) =>
+                        handleUpdateExerciseDuration(
+                          event,
                           template.id,
-                          item.id,
-                          item.exercise?.name || "este ejercicio"
+                          item.id
                         )
                       }
-                      disabled={loading || loadingSeries}
-                      className="rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-red-500 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4"
                     >
-                      Quitar
-                    </button>
-                  </div>
+                      <label className="grid gap-2 text-sm font-bold text-[var(--muted)]">
+                        Duración del ejercicio
+                        <input
+                          name="exercise_duration"
+                          defaultValue={item.exercise_duration ?? ""}
+                          maxLength={50}
+                          placeholder="Ej. 30 s"
+                          autoFocus
+                          className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-sm text-[var(--text)] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--text)]"
+                        />
+                      </label>
+
+                      <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                        <button
+                          type="submit"
+                          disabled={loading || loadingSeries}
+                          className="rounded-2xl bg-[var(--button-bg)] px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-[var(--button-text)] disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          {loading ? "Guardando..." : "Guardar duración"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingDurationExerciseId(null)}
+                          disabled={loading}
+                          className="rounded-2xl border border-[var(--border)] px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-[var(--text)] disabled:opacity-40"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    </form>
+                  )}
                     </div>
                   );
                 });

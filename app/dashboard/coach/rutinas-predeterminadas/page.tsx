@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import TemplateManager from "@/components/dashboard/templates/TemplateManager";
 import { loadEffectiveExercises } from "@/lib/coach-exercises";
+import { isPilatesCoachSlug } from "@/lib/pilates";
 
 type Exercise = {
   id: string;
@@ -18,6 +19,7 @@ type TemplateExerciseFromDb = {
   position: number;
   sets: string | null;
   reps: string | null;
+  exercise_duration?: string | null;
   weight: string | null;
   rest: string | null;
   rir: string | null;
@@ -34,6 +36,17 @@ function normalizeExercise(exercise: Exercise | Exercise[] | null) {
   return exercise;
 }
 
+function isMissingColumnError(
+  error: { code?: string; message: string } | null,
+  column: string
+) {
+  return Boolean(
+    error &&
+      (error.code === "42703" || error.code === "PGRST204") &&
+      error.message.includes(column)
+  );
+}
+
 export default async function RoutineTemplatesPage() {
   const supabase = await createClient();
 
@@ -47,7 +60,7 @@ export default async function RoutineTemplatesPage() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, coach_slug")
     .eq("id", user.id)
     .single();
 
@@ -62,48 +75,12 @@ export default async function RoutineTemplatesPage() {
     .order("created_at", { ascending: false });
 
   const templateIds = (templates ?? []).map((template) => template.id);
+  let templateExercises: TemplateExerciseFromDb[] = [];
+  let templateSeriesSetupRequired = false;
+  let templateDurationSetupRequired = false;
 
-  const templateExercisesResult =
-    templateIds.length > 0
-      ? await supabase
-          .from("routine_template_exercises")
-          .select(
-            `
-            id,
-            template_id,
-            exercise_id,
-            position,
-            sets,
-            reps,
-            weight,
-            rest,
-            rir,
-            notes,
-            series_group_id,
-            exercise:exercises (
-              id,
-              name,
-              muscle_group,
-              body_region,
-              video_url
-            )
-          `
-          )
-          .in("template_id", templateIds)
-          .order("position", { ascending: true })
-      : { data: [], error: null };
-
-  const templateSeriesSetupRequired = Boolean(
-    templateExercisesResult.error &&
-      (templateExercisesResult.error.code === "42703" ||
-        templateExercisesResult.error.code === "PGRST204" ||
-        templateExercisesResult.error.message.includes("series_group_id"))
-  );
-  let templateExercises = (templateExercisesResult.data ??
-    []) as TemplateExerciseFromDb[];
-
-  if (templateSeriesSetupRequired && templateIds.length > 0) {
-    const { data: exercisesWithoutSeries } = await supabase
+  if (templateIds.length > 0) {
+    const fullResult = await supabase
       .from("routine_template_exercises")
       .select(
         `
@@ -113,10 +90,12 @@ export default async function RoutineTemplatesPage() {
         position,
         sets,
         reps,
+        exercise_duration,
         weight,
         rest,
         rir,
         notes,
+        series_group_id,
         exercise:exercises (
           id,
           name,
@@ -129,13 +108,86 @@ export default async function RoutineTemplatesPage() {
       .in("template_id", templateIds)
       .order("position", { ascending: true });
 
-    templateExercises = (exercisesWithoutSeries ?? []).map((item) => ({
-      ...item,
-      series_group_id: null,
-    })) as TemplateExerciseFromDb[];
+    if (!fullResult.error) {
+      templateExercises = (fullResult.data ?? []) as TemplateExerciseFromDb[];
+    } else if (isMissingColumnError(fullResult.error, "exercise_duration")) {
+      templateDurationSetupRequired = true;
+
+      const withoutDurationResult = await supabase
+        .from("routine_template_exercises")
+        .select(
+          `
+          id,
+          template_id,
+          exercise_id,
+          position,
+          sets,
+          reps,
+          weight,
+          rest,
+          rir,
+          notes,
+          series_group_id,
+          exercise:exercises (
+            id,
+            name,
+            muscle_group,
+            body_region,
+            video_url
+          )
+        `
+        )
+        .in("template_id", templateIds)
+        .order("position", { ascending: true });
+
+      if (!withoutDurationResult.error) {
+        templateExercises = (withoutDurationResult.data ??
+          []) as TemplateExerciseFromDb[];
+      } else if (
+        isMissingColumnError(withoutDurationResult.error, "series_group_id")
+      ) {
+        templateSeriesSetupRequired = true;
+      }
+    } else if (isMissingColumnError(fullResult.error, "series_group_id")) {
+      templateSeriesSetupRequired = true;
+    }
+
+    if (templateSeriesSetupRequired && templateExercises.length === 0) {
+      const withoutSeriesResult = await supabase
+        .from("routine_template_exercises")
+        .select(
+          `
+          id,
+          template_id,
+          exercise_id,
+          position,
+          sets,
+          reps,
+          weight,
+          rest,
+          rir,
+          notes,
+          exercise:exercises (
+            id,
+            name,
+            muscle_group,
+            body_region,
+            video_url
+          )
+        `
+        )
+        .in("template_id", templateIds)
+        .order("position", { ascending: true });
+
+      templateExercises = (withoutSeriesResult.data ?? []).map((item) => ({
+        ...item,
+        series_group_id: null,
+      })) as TemplateExerciseFromDb[];
+    }
   }
 
   const exerciseLibrary = await loadEffectiveExercises(supabase, user.id);
+  const isPilates = isPilatesCoachSlug(profile.coach_slug);
 
   const normalizedTemplateExercises = templateExercises.map((typedItem) => {
     return {
@@ -165,10 +217,18 @@ export default async function RoutineTemplatesPage() {
             privada. Tus plantillas actuales permanecen intactas.
           </div>
         )}
+        {isPilates && templateDurationSetupRequired && (
+          <div className="mb-5 rounded-[24px] border border-amber-500/30 bg-amber-500/10 px-5 py-4 text-sm font-bold leading-6 text-amber-700 dark:text-amber-300">
+            Ejecuta supabase/pilates-exercise-duration.sql para guardar la
+            duración de cada ejercicio. Tus plantillas actuales permanecen
+            intactas.
+          </div>
+        )}
         <TemplateManager
           initialTemplates={templatesWithExercises}
           exercises={exerciseLibrary.catalog}
           seriesSetupRequired={templateSeriesSetupRequired}
+          isPilates={isPilates}
         />
       </section>
     </main>

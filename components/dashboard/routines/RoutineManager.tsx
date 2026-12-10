@@ -45,6 +45,7 @@ type WorkoutExercise = {
   position: number;
   sets: string | null;
   reps: string | null;
+  exercise_duration?: string | null;
   weight: string | null;
   rest: string | null;
   rir: string | null;
@@ -78,6 +79,7 @@ type RoutineManagerProps = {
   workoutCalendarReady: boolean;
   todayInMexico: string;
   readOnly?: boolean;
+  isPilates?: boolean;
 };
 
 function getYouTubeEmbedUrl(url: string) {
@@ -121,6 +123,7 @@ export default function RoutineManager({
   workoutCalendarReady,
   todayInMexico,
   readOnly = false,
+  isPilates = false,
 }: RoutineManagerProps) {
   const supabase = createClient();
 
@@ -366,6 +369,9 @@ export default function RoutineManager({
     const exerciseId = String(form.get("exercise_id") ?? "");
     const sets = String(form.get("sets") ?? "").trim();
     const reps = String(form.get("reps") ?? "").trim();
+    const exerciseDuration = String(
+      form.get("exercise_duration") ?? ""
+    ).trim();
     const weight = String(form.get("weight") ?? "").trim();
     const rest = String(form.get("rest") ?? "").trim();
     const rir = String(form.get("rir") ?? "").trim();
@@ -388,24 +394,46 @@ export default function RoutineManager({
     setLoadingExercise(true);
     setMessage("");
 
-    const { data, error } = await supabase
-      .from("workout_exercises")
-      .insert({
-        workout_day_id: workoutDayId,
-        exercise_id: exerciseId,
-        position: nextPosition,
-        sets: sets || null,
-        reps: reps || null,
-        weight: weight || null,
-        rest: rest || null,
-        rir: rir || null,
-        notes: notes || null,
-      })
-      .select("*")
-      .single();
+    const insertData = {
+      workout_day_id: workoutDayId,
+      exercise_id: exerciseId,
+      position: nextPosition,
+      sets: sets || null,
+      reps: reps || null,
+      weight: weight || null,
+      rest: rest || null,
+      notes: notes || null,
+    };
+
+    const insertResult = isPilates
+      ? await supabase
+          .from("workout_exercises")
+          .insert({
+            ...insertData,
+            exercise_duration: exerciseDuration || null,
+            rir: rir || null,
+          })
+          .select("*")
+          .single()
+      : await supabase
+          .from("workout_exercises")
+          .insert({ ...insertData, rir: rir || null })
+          .select("*")
+          .single();
+    const { data, error } = insertResult;
 
     if (error) {
-      setMessage("No se pudo agregar el ejercicio.");
+      const missingDurationColumn =
+        isPilates &&
+        (error.code === "42703" ||
+          error.code === "PGRST204" ||
+          error.message.includes("exercise_duration"));
+
+      setMessage(
+        missingDurationColumn
+          ? "Falta activar la duración de ejercicios en Supabase. Ejecuta supabase/pilates-exercise-duration.sql y vuelve a intentarlo."
+          : "No se pudo agregar el ejercicio."
+      );
       setLoadingExercise(false);
       return;
     }
@@ -413,6 +441,15 @@ export default function RoutineManager({
     const newWorkoutExerciseData = data as Omit<WorkoutExercise, "exercise">;
     const newWorkoutExercise: WorkoutExercise = {
       ...newWorkoutExerciseData,
+      ...(Object.prototype.hasOwnProperty.call(
+        newWorkoutExerciseData,
+        "exercise_duration"
+      )
+        ? {
+            exercise_duration:
+              newWorkoutExerciseData.exercise_duration ?? null,
+          }
+        : {}),
       series_group_id: newWorkoutExerciseData.series_group_id ?? null,
       exercise: selectedExercise,
     };
@@ -452,6 +489,9 @@ export default function RoutineManager({
     const exerciseId = String(form.get("exercise_id") ?? "");
     const sets = String(form.get("sets") ?? "").trim();
     const reps = String(form.get("reps") ?? "").trim();
+    const exerciseDuration = String(
+      form.get("exercise_duration") ?? ""
+    ).trim();
     const weight = String(form.get("weight") ?? "").trim();
     const rest = String(form.get("rest") ?? "").trim();
     const rir = String(form.get("rir") ?? "").trim();
@@ -469,23 +509,40 @@ export default function RoutineManager({
     setLoadingExercise(true);
     setMessage("");
 
+    const updateData = {
+      exercise_id: exerciseId,
+      sets: sets || null,
+      reps: reps || null,
+      weight: weight || null,
+      rest: rest || null,
+      notes: notes || null,
+      ...(isPilates
+        ? {
+            exercise_duration: exerciseDuration || null,
+            rir: rir || null,
+          }
+        : { rir: rir || null }),
+    };
+
     const { data, error } = await supabase
       .from("workout_exercises")
-      .update({
-        exercise_id: exerciseId,
-        sets: sets || null,
-        reps: reps || null,
-        weight: weight || null,
-        rest: rest || null,
-        rir: rir || null,
-        notes: notes || null,
-      })
+      .update(updateData)
       .eq("id", workoutExerciseId)
       .select("*")
       .single();
 
     if (error) {
-      setMessage("No se pudo actualizar el ejercicio.");
+      const missingDurationColumn =
+        isPilates &&
+        (error.code === "42703" ||
+          error.code === "PGRST204" ||
+          error.message.includes("exercise_duration"));
+
+      setMessage(
+        missingDurationColumn
+          ? "Falta activar la duración de ejercicios en Supabase. Ejecuta supabase/pilates-exercise-duration.sql y vuelve a intentarlo."
+          : "No se pudo actualizar el ejercicio."
+      );
       setLoadingExercise(false);
       return;
     }
@@ -497,6 +554,14 @@ export default function RoutineManager({
     const updatedExerciseData = data as Omit<WorkoutExercise, "exercise">;
     const updatedExercise: WorkoutExercise = {
       ...updatedExerciseData,
+      ...(Object.prototype.hasOwnProperty.call(
+        updatedExerciseData,
+        "exercise_duration"
+      )
+        ? {
+            exercise_duration: updatedExerciseData.exercise_duration ?? null,
+          }
+        : {}),
       series_group_id:
         updatedExerciseData.series_group_id ?? currentSeriesGroupId ?? null,
       exercise: selectedExercise,
@@ -595,6 +660,9 @@ export default function RoutineManager({
       position: exercise.position,
       sets: exercise.sets,
       reps: exercise.reps,
+      ...(exercise.exercise_duration !== undefined
+        ? { exercise_duration: exercise.exercise_duration }
+        : {}),
       weight: exercise.weight,
       rest: exercise.rest,
       rir: exercise.rir,
@@ -1092,9 +1160,43 @@ export default function RoutineManager({
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                   <input name="sets" placeholder="Series" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none" />
                   <input name="reps" placeholder="Reps" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none" />
-                  <input name="weight" placeholder="Peso (kg o lb)" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none" />
-                  <input name="rest" placeholder="Descanso" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none" />
-                  <input name="rir" placeholder="RIR" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none" />
+                  {isPilates && (
+                    <label className="grid gap-2 text-sm font-bold text-[var(--muted)]">
+                      Duración del ejercicio
+                      <input
+                        name="exercise_duration"
+                        maxLength={50}
+                        placeholder="Ej. 30 s"
+                        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none"
+                      />
+                    </label>
+                  )}
+                  <input
+                    name="weight"
+                    placeholder={
+                      isPilates
+                        ? "Carga / resistencia (opcional)"
+                        : "Peso (kg o lb)"
+                    }
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none"
+                  />
+                  {isPilates ? (
+                    <label className="grid gap-2 text-sm font-bold text-[var(--muted)]">
+                      Descanso entre series
+                      <input
+                        name="rest"
+                        placeholder="Ej. 20 s"
+                        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none"
+                      />
+                    </label>
+                  ) : (
+                    <input name="rest" placeholder="Descanso" className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none" />
+                  )}
+                  <input
+                    name="rir"
+                    placeholder={isPilates ? "RIR (opcional)" : "RIR"}
+                    className={`rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 text-[var(--text)] outline-none ${isPilates ? "opacity-70" : ""}`}
+                  />
                 </div>
 
                 <textarea
@@ -1247,6 +1349,12 @@ export default function RoutineManager({
                           </span>
                         )}
 
+                        {item.exercise_duration && (
+                          <span className="rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)]">
+                            Duración del ejercicio: {item.exercise_duration}
+                          </span>
+                        )}
+
                         {item.weight && (
                           <span className="rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)]">
                             {item.weight}
@@ -1255,12 +1363,14 @@ export default function RoutineManager({
 
                         {item.rest && (
                           <span className="rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)]">
-                            Descanso {item.rest}
+                            {isPilates
+                              ? `Descanso entre series: ${item.rest}`
+                              : `Descanso ${item.rest}`}
                           </span>
                         )}
 
                         {item.rir && (
-                          <span className="rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)]">
+                          <span className={`rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)] ${isPilates ? "opacity-70" : ""}`}>
                             RIR {item.rir}
                           </span>
                         )}
@@ -1364,9 +1474,47 @@ export default function RoutineManager({
                       <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
                         <input name="sets" defaultValue={item.sets ?? ""} placeholder="Series" className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none" />
                         <input name="reps" defaultValue={item.reps ?? ""} placeholder="Reps" className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none" />
-                        <input name="weight" defaultValue={item.weight ?? ""} placeholder="Peso (kg o lb)" className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none" />
-                        <input name="rest" defaultValue={item.rest ?? ""} placeholder="Descanso" className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none" />
-                        <input name="rir" defaultValue={item.rir ?? ""} placeholder="RIR" className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none" />
+                        {isPilates && (
+                          <label className="grid gap-2 text-sm font-bold text-[var(--muted)]">
+                            Duración del ejercicio
+                            <input
+                              name="exercise_duration"
+                              defaultValue={item.exercise_duration ?? ""}
+                              maxLength={50}
+                              placeholder="Ej. 30 s"
+                              className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none"
+                            />
+                          </label>
+                        )}
+                        <input
+                          name="weight"
+                          defaultValue={item.weight ?? ""}
+                          placeholder={
+                            isPilates
+                              ? "Carga / resistencia (opcional)"
+                              : "Peso (kg o lb)"
+                          }
+                          className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none"
+                        />
+                        {isPilates ? (
+                          <label className="grid gap-2 text-sm font-bold text-[var(--muted)]">
+                            Descanso entre series
+                            <input
+                              name="rest"
+                              defaultValue={item.rest ?? ""}
+                              placeholder="Ej. 20 s"
+                              className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none"
+                            />
+                          </label>
+                        ) : (
+                          <input name="rest" defaultValue={item.rest ?? ""} placeholder="Descanso" className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none" />
+                        )}
+                        <input
+                          name="rir"
+                          defaultValue={item.rir ?? ""}
+                          placeholder={isPilates ? "RIR (opcional)" : "RIR"}
+                          className={`rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-[var(--text)] outline-none ${isPilates ? "opacity-70" : ""}`}
+                        />
                       </div>
 
                       <textarea

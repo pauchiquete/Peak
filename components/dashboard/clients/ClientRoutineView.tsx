@@ -45,6 +45,7 @@ type WorkoutExercise = {
   position: number;
   sets: string | null;
   reps: string | null;
+  exercise_duration?: string | null;
   weight: string | null;
   rest: string | null;
   rir: string | null;
@@ -83,6 +84,8 @@ type ClientRoutineViewProps = {
   workoutTrackingStartedOn: string;
   workoutCalendarReady: boolean;
   todayInMexico: string;
+  isPilates?: boolean;
+  preview?: boolean;
 };
 
 type ClientExerciseCardProps = {
@@ -93,6 +96,7 @@ type ClientExerciseCardProps = {
   progressDue: boolean;
   progressOpen: boolean;
   progressPanelId: string;
+  isPilates: boolean;
   onOpenVideo: (exercise: Exercise | null) => void;
   onToggleProgress: () => void;
 };
@@ -105,6 +109,7 @@ function ClientExerciseCard({
   progressDue,
   progressOpen,
   progressPanelId,
+  isPilates,
   onOpenVideo,
   onToggleProgress,
 }: ClientExerciseCardProps) {
@@ -142,6 +147,12 @@ function ClientExerciseCard({
               </span>
             )}
 
+            {item.exercise_duration && (
+              <span className="rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)]">
+                Duración del ejercicio: {item.exercise_duration}
+              </span>
+            )}
+
             {item.weight && (
               <span className="rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)]">
                 {item.weight}
@@ -150,12 +161,14 @@ function ClientExerciseCard({
 
             {item.rest && (
               <span className="rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)]">
-                Descanso {item.rest}
+                {isPilates
+                  ? `Descanso entre series: ${item.rest}`
+                  : `Descanso ${item.rest}`}
               </span>
             )}
 
             {item.rir && (
-              <span className="rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)]">
+              <span className={`rounded-full border border-[var(--border)] px-4 py-2 text-xs font-black text-[var(--muted)] ${isPilates ? "opacity-70" : ""}`}>
                 RIR {item.rir}
               </span>
             )}
@@ -257,8 +270,10 @@ export default function ClientRoutineView({
   workoutTrackingStartedOn,
   workoutCalendarReady,
   todayInMexico,
+  isPilates = false,
+  preview = false,
 }: ClientRoutineViewProps) {
-  const [supabase] = useState(() => createClient());
+  const [supabase] = useState(() => (preview ? null : createClient()));
   const [selectedVideo, setSelectedVideo] = useState<string | null>(null);
   const [selectedExerciseName, setSelectedExerciseName] = useState("");
   const [expandedDayId, setExpandedDayId] = useState<string | null>(null);
@@ -389,6 +404,13 @@ export default function ClientRoutineView({
   }
 
   async function handleAcknowledgeProgressPrompt() {
+    if (preview) {
+      setProgressPromptedAt(new Date().toISOString());
+      return;
+    }
+
+    if (!supabase) return;
+
     setAcknowledgingPrompt(true);
     setPromptError("");
 
@@ -414,7 +436,9 @@ export default function ClientRoutineView({
     completedOn: string,
     nextCompleted: boolean
   ) {
-    if (!workoutCalendarStorageReady || completionSavingKey) return;
+    if ((!preview && !workoutCalendarStorageReady) || completionSavingKey) {
+      return;
+    }
 
     const savingKey = getWorkoutCalendarSavingKey(
       workoutDayId,
@@ -422,6 +446,53 @@ export default function ClientRoutineView({
     );
     setCompletionSavingKey(savingKey);
     setCompletionMessage("");
+
+    if (preview) {
+      const completedAt = nextCompleted ? new Date().toISOString() : null;
+
+      setWorkoutCalendarEntries((current) =>
+        current.map((entry) =>
+          entry.workout_day_id === workoutDayId &&
+          entry.scheduled_on === completedOn
+            ? { ...entry, completed_at: completedAt }
+            : entry
+        )
+      );
+      setWorkoutCompletions((current) => {
+        const withoutTarget = current.filter(
+          (entry) =>
+            getWorkoutCompletionKey(
+              entry.workout_day_id,
+              entry.completed_on
+            ) !== savingKey
+        );
+
+        if (!nextCompleted) return withoutTarget;
+
+        return [
+          {
+            id: savingKey,
+            client_id: client.id,
+            workout_day_id: workoutDayId,
+            completed_on: completedOn,
+            created_at: new Date().toISOString(),
+          },
+          ...withoutTarget,
+        ];
+      });
+      setCompletionMessage(
+        nextCompleted
+          ? "Vista previa: entrenamiento marcado localmente."
+          : "Vista previa: quitamos la palomita local."
+      );
+      setCompletionSavingKey(null);
+      return;
+    }
+
+    if (!supabase) {
+      setCompletionSavingKey(null);
+      return;
+    }
 
     const { error } = await supabase.rpc("set_workout_day_completed", {
       target_workout_day_id: workoutDayId,
@@ -564,14 +635,16 @@ export default function ClientRoutineView({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleAcknowledgeProgressPrompt}
-              disabled={acknowledgingPrompt}
-              className="shrink-0 rounded-2xl bg-[var(--button-bg)] px-5 py-3 text-xs font-black uppercase tracking-[0.16em] text-[var(--button-text)] disabled:opacity-50"
-            >
-              {acknowledgingPrompt ? "Guardando..." : "Entendido"}
-            </button>
+            {!preview && (
+              <button
+                type="button"
+                onClick={handleAcknowledgeProgressPrompt}
+                disabled={acknowledgingPrompt}
+                className="shrink-0 rounded-2xl bg-[var(--button-bg)] px-5 py-3 text-xs font-black uppercase tracking-[0.16em] text-[var(--button-text)] disabled:opacity-50"
+              >
+                {acknowledgingPrompt ? "Guardando..." : "Entendido"}
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -583,7 +656,7 @@ export default function ClientRoutineView({
             completions={workoutCompletions}
             historyEntries={workoutCalendarEntries}
             trackingStartedOn={workoutTrackingStartedOn}
-            storageReady={workoutCalendarStorageReady}
+            storageReady={preview || workoutCalendarStorageReady}
             savingKey={completionSavingKey}
             onToggleCompletion={handleToggleWorkoutCompletion}
             today={calendarToday}
@@ -710,6 +783,7 @@ export default function ClientRoutineView({
                             progressDue={progressReminder.isDue}
                             progressOpen={progressOpen}
                             progressPanelId={progressPanelId}
+                            isPilates={isPilates}
                             onOpenVideo={openVideo}
                             onToggleProgress={() =>
                               setOpenProgressItemId((current) =>
@@ -726,8 +800,9 @@ export default function ClientRoutineView({
                               workoutExerciseId={item.id}
                               exerciseName={item.exercise.name}
                               entries={exerciseProgress}
-                              storageReady={progressStorageReady}
+                              storageReady={preview || progressStorageReady}
                               weightUnitsReady={progressWeightUnitsReady}
+                              readOnly={preview}
                               onEntryAdded={handleProgressEntryAdded}
                               onEntryDeleted={handleProgressEntryDeleted}
                             />
@@ -796,7 +871,7 @@ export default function ClientRoutineView({
                           )
                         }
                         disabled={
-                          !workoutCalendarStorageReady ||
+                          (!preview && !workoutCalendarStorageReady) ||
                           completionSavingKey !== null
                         }
                         aria-pressed={dayCompleted}

@@ -9,6 +9,10 @@ export default function SiteShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isPrivateDashboard = pathname.startsWith("/dashboard/");
 
+  if (process.env.NODE_ENV === "development" && pathname === "/vista-previa/pilates") {
+    return children;
+  }
+
   if (isPrivateDashboard) {
     return (
       <>

@@ -9,6 +9,7 @@ type ExerciseLibraryProps = {
   coachId: string;
   isHeadCoach: boolean;
   setupRequired: boolean;
+  isPilates?: boolean;
 };
 
 const bodyRegions = [
@@ -51,6 +52,7 @@ export default function ExerciseLibrary({
   coachId,
   isHeadCoach,
   setupRequired,
+  isPilates = false,
 }: ExerciseLibraryProps) {
   const supabase = createClient();
 
@@ -105,7 +107,9 @@ export default function ExerciseLibrary({
     const name = String(form.get("name") ?? "").trim();
     const muscleGroup = String(form.get("muscle_group") ?? "").trim();
     const bodyRegion = String(form.get("body_region") ?? "").trim();
-    const videoUrl = String(form.get("video_url") ?? "").trim();
+    const videoUrl = isPilates
+      ? ""
+      : String(form.get("video_url") ?? "").trim();
 
     setLoading(true);
     setMessage("");
@@ -166,12 +170,14 @@ export default function ExerciseLibrary({
     const name = String(form.get("name") ?? "").trim();
     const muscleGroup = String(form.get("muscle_group") ?? "").trim();
     const bodyRegion = String(form.get("body_region") ?? "").trim();
-    const videoUrl = String(form.get("video_url") ?? "").trim();
+    const currentExercise = items.find((item) => item.id === exerciseId);
+    const videoUrl = isPilates
+      ? currentExercise?.video_url ?? ""
+      : String(form.get("video_url") ?? "").trim();
 
     setLoading(true);
     setMessage("");
 
-    const currentExercise = items.find((item) => item.id === exerciseId);
     const usesPrivateOverride =
       currentExercise?.is_shared_base && !isHeadCoach;
 
@@ -198,7 +204,7 @@ export default function ExerciseLibrary({
             name,
             muscle_group: muscleGroup,
             body_region: bodyRegion || null,
-            video_url: videoUrl || null,
+            ...(isPilates ? {} : { video_url: videoUrl || null }),
           })
           .eq("id", exerciseId)
           .eq("owner_coach_id", coachId)
@@ -222,7 +228,7 @@ export default function ExerciseLibrary({
                 name,
                 muscle_group: muscleGroup,
                 body_region: bodyRegion || null,
-                video_url: videoUrl || null,
+                video_url: isPilates ? item.video_url : videoUrl || null,
                 has_override: usesPrivateOverride || item.has_override,
                 hidden: false,
               }
@@ -472,11 +478,13 @@ export default function ExerciseLibrary({
               ))}
             </select>
 
-            <input
-              name="video_url"
-              placeholder="Link del video"
-              className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-sm text-[var(--text)] outline-none"
-            />
+            {!isPilates && (
+              <input
+                name="video_url"
+                placeholder="Link del video"
+                className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-5 py-4 text-sm text-[var(--text)] outline-none"
+              />
+            )}
           </div>
 
           <button
@@ -619,12 +627,14 @@ export default function ExerciseLibrary({
                     ))}
                   </select>
 
-                  <input
-                    name="video_url"
-                    defaultValue={exercise.video_url ?? ""}
-                    placeholder="Link del video"
-                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)] outline-none"
-                  />
+                  {!isPilates && (
+                    <input
+                      name="video_url"
+                      defaultValue={exercise.video_url ?? ""}
+                      placeholder="Link del video"
+                      className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text)] outline-none"
+                    />
+                  )}
                 </div>
 
                 <div className="mt-4 grid grid-cols-2 gap-2">

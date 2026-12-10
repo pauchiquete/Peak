@@ -221,6 +221,10 @@ async function verifyNewCoachLogin({ email, password, userId }) {
 async function main() {
   const input = validateInput(await readInput());
   const existingUser = await findUserByEmail(input.email);
+  if (existingUser && process.argv.includes("--create-only")) {
+    throw new Error("El correo ya tiene una cuenta. No se modificó ningún usuario.");
+  }
+
   const temporaryPassword =
     input.requestedPassword || generateTemporaryPassword();
   let authUser = existingUser;

@@ -1,5 +1,14 @@
 # Historial de cambios
 
+## 0.3.2 — 2026-12-10
+
+- Paleta rosa suave en el panel de Fátima y en las cuentas de sus clientes.
+- Duración opcional de cada ejercicio en Pilates, separada de las repeticiones y el descanso. Al aplicar una plantilla, la duración se copia a la rutina del cliente.
+- Los formularios de la biblioteca de Pilates omiten el campo de video y conservan los enlaces existentes.
+
+### Base de datos
+- `supabase/pilates-exercise-duration.sql`
+
 ## 0.3.1 — 2026-11-08
 
 ### Mejoras

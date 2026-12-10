@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:not(:where(.pilates-theme, .pilates-theme *)) {
+      @slot;
+    }
+  }
+}
+
 :root {
   --bg: #f7f3ee;
   --text: #17130f;
@@ -60,6 +68,24 @@
 
 html {
   scroll-behavior: smooth;
+}
+
+.pilates-theme {
+  color-scheme: light;
+  --bg: #ffd7e5;
+  --text: #3e1825;
+  --muted: #693240;
+  --surface: #fff4f8;
+  --surface-strong: #ffccdd;
+  --border: #dca5b7;
+  --button-bg: #f2b2c8;
+  --button-text: #3e1825;
+  --pilates-accent: #8e2247;
+  --pilates-highlight: #f6c3d4;
+
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
 }
 
 body {

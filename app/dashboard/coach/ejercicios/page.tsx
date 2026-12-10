@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import ExerciseLibrary from "@/components/dashboard/exercises/ExerciseLibrary";
 import { loadCoachAccess } from "@/lib/coach-access";
 import { loadEffectiveExercises } from "@/lib/coach-exercises";
+import { isPilatesCoachSlug } from "@/lib/pilates";
 
 export default async function CoachExercisesPage() {
   const supabase = await createClient();
@@ -60,6 +61,7 @@ export default async function CoachExercisesPage() {
             coachId={user.id}
             isHeadCoach={profile.is_head_coach}
             setupRequired={exerciseLibrary.setupRequired}
+            isPilates={isPilatesCoachSlug(profile.coach_slug)}
           />
         </div>
       </section>
